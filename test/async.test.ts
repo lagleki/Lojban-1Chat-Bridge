@@ -2,6 +2,7 @@ import { describe, test } from "node:test"
 import assert from "node:assert/strict"
 import { Signal, sleep, withTimeout } from "../src/reliability/async"
 import { TimeoutError } from "../src/reliability/errors"
+import { to, tot } from "../src/piers/async-utils"
 
 describe("withTimeout", () => {
   test("resolves when in time", async () => {
@@ -39,5 +40,22 @@ describe("Signal", () => {
     s.notify()
     assert.equal(await s.wait(1000), true)
     assert.equal(await s.wait(5), false)
+  })
+})
+
+describe("to / tot", () => {
+  test("to resolves as [null, value]", async () => {
+    assert.deepEqual(await to(Promise.resolve(42)), [null, 42])
+  })
+  test("to catches as [Error, undefined]", async () => {
+    const [err, val] = await to(Promise.reject(new Error("boom")))
+    assert.equal(err?.message, "boom")
+    assert.equal(val, undefined)
+  })
+  test("tot times out as TimeoutError tuple", async () => {
+    const [err, val] = await tot(new Promise(() => {}), 10, "slow")
+    assert.ok(err instanceof TimeoutError)
+    assert.match(err.message, /slow/)
+    assert.equal(val, undefined)
   })
 })

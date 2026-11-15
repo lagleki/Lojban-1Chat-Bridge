@@ -1,4 +1,4 @@
-import to from "await-to-js"
+import { to } from "../async-utils"
 import util from "util"
 import { getRandomId, VK } from "vk-io"
 import type { MessageContext } from "vk-io/lib/structures/contexts/message"

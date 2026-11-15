@@ -1,7 +1,7 @@
 import axios, { AxiosResponse } from "axios"
 import Discord from "discord.js"
-import to from "await-to-js"
-import { tot } from "../async-utils"
+import fs from "fs-extra"
+import { to, tot } from "../async-utils"
 import { hooks } from "../hooks"
 import { log, logger } from "../logger"
 import { xovahelojbo } from "../lojban-spam"
@@ -59,6 +59,116 @@ function bail(error: unknown) {
   if (classifyError(error).kind !== "permanent") throw error
 }
 
+/**
+ * Discord.js will `stat` local attachment paths. A Telegram file_id (or any
+ * other non-path) used as `file` yields ENOENT and used to block the outbox.
+ * Remote http(s) URLs are fine; missing local paths are dropped so the text
+ * still delivers.
+ */
+function discordAttachments(
+  file: string | undefined,
+): { attachment: string }[] {
+  if (!file) return []
+  if (/^https?:\/\//i.test(file)) return [{ attachment: file }]
+  try {
+    if (fs.existsSync(file) && fs.statSync(file).isFile())
+      return [{ attachment: file }]
+  } catch {
+    // treat as missing
+  }
+  return []
+}
+
+/** Telegram Bot API file_ids are opaque tokens, not filesystem paths. */
+function looksLikeTelegramFileId(value: string): boolean {
+  if (!value || /^https?:\/\//i.test(value)) return false
+  if (value.includes("/") || value.includes("\\")) return false
+  return /^[A-Za-z0-9_-]{20,}$/.test(value)
+}
+
+async function fetchTelegramAttachment(
+  messenger: string,
+  fileId: string,
+): Promise<{ attachment: string }[]> {
+  try {
+    const [, local] = (await common.downloadFile({
+      messenger,
+      type: "telegram",
+      fileId,
+    })) as [string, string | undefined]
+    const fromDisk = discordAttachments(local)
+    if (fromDisk.length) return fromDisk
+  } catch (error) {
+    logger.log({
+      level: "warn",
+      function: "discord.sendTo",
+      event: "telegram re-download failed",
+      message: String(error),
+    })
+  }
+  try {
+    const link = await generic[messenger]?.client?.getFileLink?.(fileId)
+    const fromLink = discordAttachments(
+      typeof link === "string" ? link : undefined,
+    )
+    if (fromLink.length) return fromLink
+  } catch (error) {
+    logger.log({
+      level: "warn",
+      function: "discord.sendTo",
+      event: "telegram getFileLink failed",
+      message: String(error),
+    })
+  }
+  return []
+}
+
+function telegramMessengerNames(): string[] {
+  const piers = state.config?.piers ?? {}
+  return Object.keys(piers).filter((name) => {
+    const root = common.root_of_messenger?.(name)
+    return root === "telegram" || name.startsWith("telegram")
+  })
+}
+
+/**
+ * Prefer a real local/https `file`. If missing, re-download via Telegram
+ * `file_id` (still valid for the receiving bot) or fall back to getFileLink.
+ */
+async function resolveDiscordAttachment(args: {
+  file?: string
+  sourceFile?: IsendToArgs["sourceFile"]
+}): Promise<{ attachment: string }[]> {
+  const direct = discordAttachments(args.file)
+  if (direct.length) return direct
+
+  if (args.sourceFile?.kind === "telegram") {
+    const got = await fetchTelegramAttachment(
+      args.sourceFile.messenger,
+      args.sourceFile.fileId,
+    )
+    if (got.length) return got
+  }
+
+  // Legacy poison rows stored the Telegram file_id in `file` with no sourceFile.
+  if (args.file && looksLikeTelegramFileId(args.file)) {
+    for (const messenger of telegramMessengerNames()) {
+      const got = await fetchTelegramAttachment(messenger, args.file)
+      if (got.length) return got
+    }
+  }
+
+  if (args.file) {
+    logger.log({
+      level: "warn",
+      function: "discord.sendTo",
+      event: "skipping missing or invalid attachment",
+      message: args.file,
+    })
+  }
+  return []
+}
+
 export function registerPier() {
   pierObj.discord.shouldDisableMessenger = (cfg: any) =>
     !cfg?.client || !cfg?.token || !cfg?.guildId
@@ -71,21 +181,18 @@ export function registerPier() {
     action: _action,
     quotation: _quotation,
     file,
+    sourceFile,
     edited: _edited,
     avatar,
   }: IsendToArgs) => {
     const { config } = state
-    let files: { attachment: string }[] = []
-    if (file) {
-      files = [
-        {
-          attachment: file,
-        },
-      ]
-    }
+    const files = await resolveDiscordAttachment({
+      file: typeof file === "string" ? file : undefined,
+      sourceFile,
+    })
     let chunk_: Chunk = chunk
     if (typeof chunk_ !== "string" && chunk_.main) chunk_ = chunk_.main
-    if (chunk_ === file) chunk_ = ""
+    if (file && chunk_ === file) chunk_ = ""
 
     try {
       if (avatar) {
@@ -345,21 +452,17 @@ export function registerPier() {
 
     const edited = message.edited ? true : false
     for (const value of message.attachments.values()) {
-      const [, res]: [any, any] = await to(
+      const [, res] = await to(
         common.downloadFile({
           messenger,
           type: "simple",
           remote_path: value.url,
-        }),
+        }) as Promise<[string, string | undefined]>,
       )
-      let file: string, localfile: string
-
-      if (res?.[1]) {
-        ;[file, localfile] = res
-      } else {
-        file = value.url
-        localfile = value.url
-      }
+      // Prefer a real local download; otherwise pass the remote URL (Discord /
+      // others can often fetch it). Never invent a local path from a file id.
+      const file = res?.[0] || value.url
+      const localfile = res?.[1] || value.url
       log("discord")("sending attachment text: " + file)
       sendFrom({
         messenger,

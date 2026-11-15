@@ -1,7 +1,7 @@
 import fs from "fs-extra"
 import path from "path"
 import Telegram from "node-telegram-bot-api"
-import to from "await-to-js"
+import { to } from "../async-utils"
 import util from "util"
 import { fillMarkdownEntitiesMarkup } from "../../libs/formatting-converters/telegram-utils"
 import { catchError } from "../bridge-errors"
@@ -13,12 +13,16 @@ import { registerDownloadFileTransport } from "../download-file"
 import { cache_folder } from "../paths"
 import { common, generic, pierObj, state } from "../state"
 import type { IsendToArgs } from "../types"
+import { sleep } from "../../reliability/async"
 import { NotReadyError } from "../../reliability/errors"
 import { reportDown } from "../../reliability/runtime"
 
 import * as R from "ramda"
 
 type TelegramMessage = Telegram.Message & { message_thread_id?: number }
+
+const TELEGRAM_DOWNLOAD_ATTEMPTS = 3
+const TELEGRAM_DOWNLOAD_RETRY_MS = 400
 
 async function telegramDownloadFileTransport({
   messenger,
@@ -31,13 +35,25 @@ async function telegramDownloadFileTransport({
   local_path: string
   rem_path: string
 }) {
-  const [err, local_fullname] = (await to(
-    generic[messenger].client.downloadFile(fileId, local_path),
-  )) as [unknown, string | undefined]
-  let rem_fullname = ""
-  if (!err && local_fullname)
-    rem_fullname = `${rem_path}/${path.basename(local_fullname)}`
-  return { err, rem_fullname, local_fullname }
+  let lastErr: unknown
+  for (let attempt = 1; attempt <= TELEGRAM_DOWNLOAD_ATTEMPTS; attempt++) {
+    const [err, local_fullname] = await to(
+      generic[messenger].client.downloadFile(fileId, local_path) as Promise<
+        string | undefined
+      >,
+    )
+    if (!err && local_fullname) {
+      return {
+        err: undefined,
+        rem_fullname: `${rem_path}/${path.basename(local_fullname)}`,
+        local_fullname,
+      }
+    }
+    lastErr = err ?? new Error("telegram download returned empty path")
+    if (attempt < TELEGRAM_DOWNLOAD_ATTEMPTS)
+      await sleep(TELEGRAM_DOWNLOAD_RETRY_MS * attempt)
+  }
+  return { err: lastErr, rem_fullname: "", local_fullname: undefined }
 }
 
 const TELEGRAM_POLL_TIMEOUT_S = 25
@@ -412,6 +428,8 @@ export function registerPier() {
             config.piers[messenger].MessageLength - 1,
           )} ...`
       }
+      const telegramFileId =
+        typeof jsonMessage[el].url === "string" ? jsonMessage[el].url : undefined
       if (jsonMessage[el].url)
         [jsonMessage[el].url, jsonMessage[el].local_file] =
           await common.downloadFile({
@@ -453,6 +471,10 @@ export function registerPier() {
         quotation,
         file: jsonMessage[el].local_file,
         remote_file: jsonMessage[el].url,
+        // Keep the bot file_id so Discord (etc.) can re-download if persist failed.
+        sourceFile: telegramFileId
+          ? { kind: "telegram", messenger, fileId: telegramFileId }
+          : undefined,
         edited,
         avatar,
       })

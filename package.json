@@ -44,8 +44,6 @@
     "@slack/rtm-api": "^7.0.4",
     "@slack/web-api": "^7.15.0",
     "@vk-io/authorization": "^1.4.0",
-    "await-timeout": "^1.1.1",
-    "await-to-js": "^3.0.0",
     "axios": "^1.13.6",
     "better-sqlite3": "^12.11.1",
     "buffer": "^6.0.3",

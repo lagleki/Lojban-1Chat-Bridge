@@ -15,15 +15,23 @@ const CH = "111"
 
 function fakeDiscord(net: Net) {
   const sent: string[] = []
+  const sentFiles: string[][] = []
   const history: any[] = []
   const channel = {
     id: CH,
-    send: async ({ content }: { content: string }) => {
+    send: async ({
+      content,
+      files,
+    }: {
+      content: string
+      files?: { attachment: string }[]
+    }) => {
       if (!net.online)
         throw Object.assign(new Error("connect ETIMEDOUT"), {
           code: "ETIMEDOUT",
         })
       sent.push(content)
+      sentFiles.push((files ?? []).map((f) => f.attachment))
     },
     messages: {
       fetchCalls: [] as any[],
@@ -36,6 +44,7 @@ function fakeDiscord(net: Net) {
   }
   const client = {
     sent,
+    sentFiles,
     history,
     channel,
     destroyed: false,
@@ -105,6 +114,75 @@ describe("discord pier", () => {
       pierObj.discord.sendTo({ messenger: M, channelId: CH, chunk: "x" }),
       (e: any) => classifyError(e).kind === "transient",
     )
+  })
+
+  test("sendTo: missing local attachment is skipped; text still delivers", async () => {
+    const { pierObj, generic } = resetState({ [M]: { noWebhooks: true } })
+    const client = fakeDiscord(new Net())
+    generic[M].client = client
+    await pierObj.discord.sendTo({
+      messenger: M,
+      channelId: CH,
+      chunk: "hello with broken pic",
+      file: "AgACAgQAAx0CPeEIXwABCTen-not-a-real-path",
+    })
+    assert.deepEqual(client.sent, ["hello with broken pic"])
+    assert.deepEqual(client.sentFiles, [[]])
+  })
+
+  test("sendTo: sourceFile re-downloads via Telegram before attach", async () => {
+    const { pierObj, generic, common } = resetState({
+      [M]: { noWebhooks: true },
+      telegram_1: {},
+    })
+    const client = fakeDiscord(new Net())
+    generic[M].client = client
+    const tmp = "/tmp/1chat-test-attach.jpg"
+    const fs = await import("fs")
+    fs.writeFileSync(tmp, "fake-image")
+    common.downloadFile = async () => ["http://x/y.jpg", tmp]
+    await pierObj.discord.sendTo({
+      messenger: M,
+      channelId: CH,
+      chunk: "pic",
+      sourceFile: {
+        kind: "telegram",
+        messenger: "telegram_1",
+        fileId: "AgACAgQAAx0CPeEIXwABCTenavhEIjP2bUW0C0xF6s4QW_yql24AAgQV",
+      },
+    })
+    assert.deepEqual(client.sent, ["pic"])
+    assert.deepEqual(client.sentFiles, [[tmp]])
+    fs.unlinkSync(tmp)
+  })
+
+  test("sendTo: sourceFile falls back to getFileLink https URL", async () => {
+    const { pierObj, generic, common } = resetState({
+      [M]: { noWebhooks: true },
+      telegram_1: {},
+    })
+    const client = fakeDiscord(new Net())
+    generic[M].client = client
+    generic.telegram_1 = {
+      client: {
+        getFileLink: async () => "https://api.telegram.org/file/botX/photo.jpg",
+      },
+    }
+    common.downloadFile = async () => ["id", undefined]
+    await pierObj.discord.sendTo({
+      messenger: M,
+      channelId: CH,
+      chunk: "pic",
+      sourceFile: {
+        kind: "telegram",
+        messenger: "telegram_1",
+        fileId: "AgACAgQAAx0CPeEIXwABCTenavhEIjP2bUW0C0xF6s4QW_yql24AAgQV",
+      },
+    })
+    assert.deepEqual(client.sent, ["pic"])
+    assert.deepEqual(client.sentFiles, [
+      ["https://api.telegram.org/file/botX/photo.jpg"],
+    ])
   })
 
   test("health: gateway status, REST probe, stop destroys the client", async () => {

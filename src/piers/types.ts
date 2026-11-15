@@ -37,6 +37,10 @@ export interface Igeneric extends IMessengerInfo {
   MessengersAvailable?: Record<string, boolean>
 }
 
+/** Durable attachment source for deferred download at send time. */
+export type SourceFile =
+  | { kind: "telegram"; messenger: string; fileId: string }
+
 export interface IsendToArgs {
   messenger: string
   channelId: string
@@ -45,6 +49,7 @@ export interface IsendToArgs {
   action: string
   quotation: boolean
   file?: string
+  sourceFile?: SourceFile
   edited?: boolean
   avatar?: string
   /** Stable per message+target key from the outbox (for idempotent sends). */

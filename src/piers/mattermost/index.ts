@@ -1,5 +1,5 @@
 import axios from "axios"
-import to from "await-to-js"
+import { to } from "../async-utils"
 import { hooks } from "../hooks"
 import { log } from "../logger"
 import { markedParse } from "../marked-parse"
@@ -360,7 +360,7 @@ export function registerPier() {
       author = (author ?? "").replace(/^@/, "")
       if (files.length > 0) {
         for (const [extension, file] of files) {
-          const [file_, localfile]: [string, string] =
+          const [file_, localfile]: [string, string | undefined] =
             await common.downloadFile({
               messenger,
               type: "simple",

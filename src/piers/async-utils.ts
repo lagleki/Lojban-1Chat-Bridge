@@ -1,10 +1,21 @@
-import Timeout from "await-timeout"
-import to from "await-to-js"
+import { withTimeout } from "../reliability/async"
 
-export async function tot(
-  arg: Promise<unknown>,
-  timeout = 5000,
-  rejectResponse = true,
-) {
-  return to(Timeout.wrap(arg, timeout, rejectResponse))
+/** Settle a promise as `[error, value]` without throwing (Go-style). */
+export async function to<T>(
+  promise: Promise<T>,
+): Promise<[Error | null, T | undefined]> {
+  try {
+    return [null, await promise]
+  } catch (err) {
+    return [err instanceof Error ? err : new Error(String(err)), undefined]
+  }
+}
+
+/** Like `to`, but reject (as an error tuple) if `promise` exceeds `timeoutMs`. */
+export async function tot<T>(
+  promise: Promise<T>,
+  timeoutMs = 5000,
+  what = "operation",
+): Promise<[Error | null, T | undefined]> {
+  return to(withTimeout(promise, timeoutMs, what))
 }

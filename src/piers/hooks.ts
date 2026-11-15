@@ -17,6 +17,7 @@ export type SendFromFn = (args: {
   action?: string
   file?: string
   remote_file?: string
+  sourceFile?: { kind: "telegram"; messenger: string; fileId: string }
   edited?: boolean
   avatar?: string
 }) => Promise<void>

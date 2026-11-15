@@ -22,7 +22,7 @@ import path from "path"
 import * as R from "ramda"
 import sanitizeHtml from "sanitize-html"
 import { mkdirp } from "mkdirp"
-import to from "await-to-js"
+import { to } from "./piers/async-utils"
 import http from "http"
 import Telegram from "node-telegram-bot-api"
 import finalhandler from "finalhandler"
@@ -184,6 +184,7 @@ async function universalSendTo({
   quotation,
   action,
   file,
+  sourceFile,
   edited,
   avatar,
 }: {
@@ -195,6 +196,7 @@ async function universalSendTo({
   action?: string
   file?: string
   remote_file?: string
+  sourceFile?: OutgoingPayload["sourceFile"]
   edited?: boolean
   avatar?: string
 }) {
@@ -218,6 +220,7 @@ async function universalSendTo({
     quotation,
     action,
     file,
+    sourceFile,
     edited,
     avatar,
   }
@@ -235,6 +238,7 @@ async function sendFrom({
   action,
   file,
   remote_file: _remoteFile,
+  sourceFile,
   edited,
   avatar,
 }: {
@@ -248,6 +252,7 @@ async function sendFrom({
   action?: string
   file?: string
   remote_file?: string
+  sourceFile?: OutgoingPayload["sourceFile"]
   edited?: boolean
   avatar?: string
 }) {
@@ -329,6 +334,7 @@ async function sendFrom({
           quotation,
           action,
           file,
+          sourceFile,
           edited,
           avatar,
         })

@@ -14,6 +14,13 @@ import type { LogFn, PeerAdapter, SupervisorOptions } from "./supervisor"
 
 export type PierHealth = Partial<Omit<PeerAdapter, "name" | "send">>
 
+/**
+ * How to re-fetch an attachment if the local `file` path is missing.
+ * Telegram `file_id`s stay valid for the receiving bot; temporary CDN links do not.
+ */
+export type SourceFile =
+  | { kind: "telegram"; messenger: string; fileId: string }
+
 /** Fields of a queued relay message (everything sendTo needs except messenger). */
 export interface OutgoingPayload {
   channelId: string | number
@@ -22,6 +29,8 @@ export interface OutgoingPayload {
   quotation?: boolean
   action?: string
   file?: string
+  /** Durable handle to re-download when `file` was never persisted. */
+  sourceFile?: SourceFile
   edited?: boolean
   avatar?: string
 }

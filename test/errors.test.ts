@@ -50,6 +50,24 @@ describe("classifyError", () => {
     assert.equal(classifyError({ response: { status: 404 } }).kind, "permanent")
   })
 
+  test("missing local attachment / path errors are permanent", () => {
+    assert.equal(classifyError(netError("ENOENT")).kind, "permanent")
+    assert.equal(classifyError(netError("ENOTDIR")).kind, "permanent")
+    assert.equal(classifyError(netError("EISDIR")).kind, "permanent")
+    assert.equal(
+      classifyError({ cause: { code: "ENOENT" } }).kind,
+      "permanent",
+    )
+    assert.equal(
+      classifyError(
+        new Error(
+          "ENOENT: no such file or directory, stat '/home/app/1chat/AgACAgQA...'",
+        ),
+      ).kind,
+      "permanent",
+    )
+  })
+
   test("unknown errors are transient (never drop a message on a guess)", () => {
     assert.equal(classifyError(new Error("weird")).kind, "transient")
     assert.equal(classifyError("string error").kind, "transient")

@@ -1,7 +1,7 @@
 import fs from "fs-extra"
 import path from "path"
 import axios from "axios"
-import to from "await-to-js"
+import { to } from "../async-utils"
 import emoji from "node-emoji"
 import { RTMClient } from "@slack/rtm-api"
 import { WebClient } from "@slack/web-api"
@@ -250,7 +250,7 @@ export function registerPier() {
       })
     }
     if (files && files.length > 0)
-      files.map(([file, localfile]: [string, string]) => {
+      files.map(([file, localfile]: [string, string | undefined]) => {
         sendFrom({
           messenger,
           channelId,

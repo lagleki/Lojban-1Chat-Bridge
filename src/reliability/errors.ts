@@ -68,6 +68,13 @@ const NETWORK_CODES = new Set([
   "UND_ERR_BODY_TIMEOUT",
 ])
 
+/**
+ * Local path / attachment problems that will not heal by retrying the same
+ * outbox row (missing file, path is a directory, etc.). Treating these as
+ * transient used to head-of-line-block an entire messenger forever.
+ */
+const PERMANENT_FS_CODES = new Set(["ENOENT", "ENOTDIR", "EISDIR"])
+
 const NETWORK_ERROR_NAMES = new Set([
   "FetchError",
   "AbortError",
@@ -139,13 +146,27 @@ export function classifyError(err: unknown): ErrorClassification {
   const code = typeof e.code === "string" ? e.code : undefined
   const causeCode =
     typeof e.cause?.code === "string" ? (e.cause.code as string) : undefined
+  const errno = typeof e.errno === "string" ? (e.errno as string) : undefined
+  if (
+    (code && PERMANENT_FS_CODES.has(code)) ||
+    (causeCode && PERMANENT_FS_CODES.has(causeCode)) ||
+    (errno && PERMANENT_FS_CODES.has(errno))
+  )
+    return { kind: "permanent", reason: code ?? causeCode ?? errno }
+
   if (
     (code && NETWORK_CODES.has(code)) ||
     (causeCode && NETWORK_CODES.has(causeCode)) ||
-    (typeof e.errno === "string" && NETWORK_CODES.has(e.errno)) ||
+    (errno && NETWORK_CODES.has(errno)) ||
     (typeof e.name === "string" && NETWORK_ERROR_NAMES.has(e.name))
   )
     return { kind: "transient", retryAfterMs, reason: code ?? e.name }
+
+  // Node sometimes stringifies fs errors without a structured `code` on the
+  // outer Error (e.g. discord.js wrapping ENOENT from attachment stat).
+  const msg = typeof e.message === "string" ? e.message : ""
+  if (/\bENOENT\b/.test(msg) || /\bno such file or directory\b/i.test(msg))
+    return { kind: "permanent", reason: "ENOENT" }
 
   const status = httpStatusOf(err)
   if (status !== undefined) {

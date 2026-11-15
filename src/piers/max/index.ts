@@ -1,4 +1,4 @@
-import to from "await-to-js"
+import { to } from "../async-utils"
 import { Bot } from "@maxhub/max-bot-api"
 import type { Message, MessageBody } from "@maxhub/max-bot-api/types"
 import { hooks } from "../hooks"

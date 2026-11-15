@@ -23,12 +23,6 @@ importers:
       '@vk-io/authorization':
         specifier: ^1.4.0
         version: 1.4.1(vk-io@4.10.1)
-      await-timeout:
-        specifier: ^1.1.1
-        version: 1.1.1
-      await-to-js:
-        specifier: ^3.0.0
-        version: 3.0.0
       axios:
         specifier: ^1.13.6
         version: 1.13.6
@@ -577,14 +571,6 @@ packages:
   available-typed-arrays@1.0.7:
     resolution: {integrity: sha512-wvUjBtSGN7+7SjNpq/9M2Tg350UZD3q62IFZLbRAR1bSMlCo1ZaeW+BJ+D090e4hIIZLBcTDWe4Mh4jvUDajzQ==}
     engines: {node: '>= 0.4'}
-
-  await-timeout@1.1.1:
-    resolution: {integrity: sha512-gsDXAS6XVc4Jt+7S92MPX6Noq69bdeXUPEaXd8dk3+yVr629LTDLxNt4j1ycBbrU+AStK2PhKIyNIM+xzWMVOQ==}
-    engines: {node: '>=6'}
-
-  await-to-js@3.0.0:
-    resolution: {integrity: sha512-zJAaP9zxTcvTHRlejau3ZOY4V7SRpiByf3/dxx2uyKxxor19tpmpV2QRsTKikckwhaPmr2dVpxxMr7jOCYVp5g==}
-    engines: {node: '>=6.0.0'}
 
   aws-sign2@0.7.0:
     resolution: {integrity: sha512-08kcGqnYf/YmjoRhfxyu+CLxBjUtHLXLXX/vUfx9l2LYzG3c1m61nrpyFUZI6zeS+Li/wWMMidD9KgrqtGq3mA==}
@@ -2795,10 +2781,6 @@ snapshots:
   available-typed-arrays@1.0.7:
     dependencies:
       possible-typed-array-names: 1.1.0
-
-  await-timeout@1.1.1: {}
-
-  await-to-js@3.0.0: {}
 
   aws-sign2@0.7.0: {}
 

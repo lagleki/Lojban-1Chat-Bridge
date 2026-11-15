@@ -1,4 +1,4 @@
-import to from "await-to-js"
+import { to } from "../async-utils"
 import { CallbackService } from "vk-io"
 import { ImplicitFlowUser } from "@vk-io/authorization"
 import { hooks } from "../hooks"

@@ -3,7 +3,7 @@ import fs from "fs-extra"
 import path from "path"
 import sharp from "sharp"
 import { mkdirp } from "mkdirp"
-import to from "await-to-js"
+import { to } from "./async-utils"
 import axios from "axios"
 import blalalavla from "../libs/sugar/blalalavla"
 import { log, logger } from "./logger"
@@ -203,8 +203,8 @@ export async function downloadFile({
       function: "downloadFile",
       message: `Unknown download transport type: ${type}`,
     })
-    const fb = String(remote_path ?? fileId)
-    return [fb, fb]
+    // Remote id/URL for display only — never pretend it is a local path.
+    return [String(remote_path ?? fileId), undefined]
   }
 
   const phase = await transport({
@@ -223,12 +223,12 @@ export async function downloadFile({
 
   if (err) {
     log("telegram")({ remote_path, error: err, type: "generic" })
-    const fallback = String(remote_path ?? fileId)
-    return [fallback, fallback]
+    // Keep a remote reference for text/localization, but do not enqueue the
+    // raw file_id / URL as `file` — that poisons Discord (ENOENT forever).
+    return [String(remote_path ?? fileId), undefined]
   }
   if (local_fullname === undefined || local_fullname === "") {
-    const fallback = String(remote_path ?? fileId)
-    return [fallback, fallback]
+    return [String(remote_path ?? fileId), undefined]
   }
   const localPathResolved: string = local_fullname
   ;[err, res] = await to(
