@@ -20,11 +20,11 @@ RUN mkdir -p dist data && pnpm install --frozen-lockfile
 COPY src ./src
 COPY default-config ./default-config
 
+# Compile once at image build. Restarts must not re-run tsc (see docker_start.sh).
 RUN pnpm run tsc
 
 # Run node directly (exec form) so it is PID 1 and receives SIGTERM from
-# `docker/podman stop`. `pnpm start` as PID 1 does not forward signals to the
-# `sh -c node ...` child, so the bridge was SIGKILLed after the stop timeout.
-# If you override the command, end it with `exec node ./dist/bridge.js`, e.g.
-#   bash -c "pnpm run tsc && exec node ./dist/bridge.js"
+# `docker/podman stop`. Do not use `pnpm start` as PID 1 (signals are not
+# forwarded). Dev override that remounts src: `pnpm run tsc && exec node ...`
+# once — never on a production restart loop.
 CMD ["node", "./dist/bridge.js"]
